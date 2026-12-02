@@ -385,6 +385,51 @@ class ApiService {
     URL.revokeObjectURL(url);
   }
 
+  // --- Public alumni self-registration ---
+  async getAlumniRegistrationInfo() {
+    return this.request<{
+      event: {
+        name: string;
+        event_date: string;
+        event_time: string;
+        location: string;
+        address?: string | null;
+        description?: string | null;
+      };
+    }>('/public/santri/registration');
+  }
+
+  async registerAlumni(data: {
+    name: string;
+    wali_angkatan?: string;
+    whatsapp_number: string;
+  }) {
+    return this.request<{
+      created: boolean;
+      guest: {
+        name: string;
+        category: string;
+        wali_angkatan?: string | null;
+        santri_code?: string | null;
+        unique_token: string;
+      };
+      event: {
+        name: string;
+        event_date: string;
+        event_time: string;
+        location: string;
+        address?: string | null;
+      };
+      invitation: {
+        invitation_url: string;
+        qr_code_path?: string | null;
+      };
+    }>('/public/santri/registration', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
   // --- Public invitation ---
   async getPublicInvitation(token: string) {
     return this.request<PublicInvitationData>(`/public/invitations/${token}`);

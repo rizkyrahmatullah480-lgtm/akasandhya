@@ -4,6 +4,7 @@
   import { toast } from '$lib/stores/toast';
   import { readCache, writeCache } from '$lib/utils/cache';
   import SantriQrModal from '$lib/components/SantriQrModal.svelte';
+  import AlumniRegistrationQrModal from '$lib/components/AlumniRegistrationQrModal.svelte';
   import type { Guest } from '$lib/types';
   import {
     Search,
@@ -31,6 +32,7 @@
   let toggling = $state<number | null>(null);
   let sending = $state<number | null>(null);
   let qrGuest = $state<Guest | null>(null);
+  let alumniQrOpen = $state(false);
   let lastWa = $state<{ name: string; url: string } | null>(null);
   let waCache = $state<Record<number, string>>({});
   const GUESTS_CACHE_KEY = 'santri_guests';
@@ -209,6 +211,13 @@
     </div>
 
     <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="inline-flex items-center gap-2 rounded-xl border border-sky-400/20 px-3.5 py-2.5 text-xs text-sky-300 hover:bg-sky-400/10"
+        onclick={() => (alumniQrOpen = true)}
+      >
+        <QrCode class="w-4 h-4" /> QR Daftar Alumni
+      </button>
       <button
         type="button"
         class="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3.5 py-2.5 text-xs text-stone-400 hover:bg-white/5 disabled:opacity-50"
@@ -448,3 +457,4 @@
 </div>
 
 <SantriQrModal open={!!qrGuest} guest={qrGuest} onclose={() => (qrGuest = null)} />
+<AlumniRegistrationQrModal open={alumniQrOpen} onclose={() => (alumniQrOpen = false)} />

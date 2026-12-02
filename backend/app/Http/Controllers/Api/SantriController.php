@@ -122,6 +122,99 @@ class SantriController extends Controller
         ], $result['created'] ? 201 : 200);
     }
 
+    /**
+     * Public event information for the alumni self-registration page.
+     * Only event-level data is exposed; no guest list or admin data.
+     */
+    public function registrationInfo()
+    {
+        $event = $this->defaultEvent();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'event' => [
+                    'name' => $event->name,
+                    'event_date' => $event->event_date,
+                    'event_time' => $event->event_time,
+                    'location' => $event->location,
+                    'address' => $event->address,
+                    'description' => $event->description,
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Public alumni self-registration.
+     *
+     * The QR shared by the admin points here. This endpoint only creates an
+     * Alumni guest (or returns the existing one for the same WhatsApp number)
+     * and never exposes the guest list.
+     */
+    public function registerAlumni(Request $request)
+    {
+        $event = $this->defaultEvent();
+        $payload = $request->all();
+
+        if (isset($payload['whatsapp_number']) && is_string($payload['whatsapp_number'])) {
+            $payload['whatsapp_number'] = preg_replace('/[\s\-().]+/', '', $payload['whatsapp_number']);
+        }
+
+        $data = Validator::make($payload, [
+            'name' => ['required', 'string', 'max:255'],
+            'wali_angkatan' => ['nullable', 'string', 'max:255'],
+            'whatsapp_number' => ['required', 'string', 'max:20', 'regex:/^(\+?62|0)8[1-9][0-9]{7,11}$/'],
+        ], [
+            'name.required' => 'Nama alumni wajib diisi.',
+            'whatsapp_number.required' => 'Nomor HP/WhatsApp wajib diisi.',
+            'whatsapp_number.regex' => 'Format nomor HP tidak valid. Contoh: 081234567890.',
+        ])->validate();
+
+        $data['name'] = trim($data['name']);
+        $data['wali_angkatan'] = isset($data['wali_angkatan'])
+            ? trim((string) $data['wali_angkatan']) ?: null
+            : null;
+
+        $phone = $this->invitations->normalizePhone($data['whatsapp_number']);
+
+        $existing = Guest::where('event_id', $event->id)
+            ->where('category', 'Alumni')
+            ->where('whatsapp_number', $phone)
+            ->first();
+
+        if ($existing) {
+            $this->invitations->generateForGuest($existing);
+
+            return $this->registrationResponse(
+                $existing->fresh(['invitation']),
+                'Nomor WhatsApp ini sudah terdaftar sebagai alumni. Undangan Anda sudah tersedia.',
+                false
+            );
+        }
+
+        $guest = DB::transaction(function () use ($event, $data, $phone) {
+            $guest = Guest::create([
+                'event_id' => $event->id,
+                'name' => $data['name'],
+                'whatsapp_number' => $phone,
+                'category' => 'Alumni',
+                'wali_angkatan' => $data['wali_angkatan'],
+                'santri_code' => Guest::nextSantriCode($event->id, 'Alumni'),
+            ]);
+
+            $this->invitations->generateForGuest($guest);
+
+            return $guest;
+        });
+
+        return $this->registrationResponse(
+            $guest->load(['invitation']),
+            'Pendaftaran alumni berhasil. Undangan Anda sudah dibuat.',
+            true
+        );
+    }
+
     public function update(Request $request, Guest $guest)
     {
         $event = $this->defaultEvent();
@@ -529,6 +622,38 @@ class SantriController extends Controller
             'absent' => $absent,
             'attendance_percentage' => $total > 0 ? round(($present / $total) * 100, 1) : 0.0,
         ];
+    }
+
+    private function registrationResponse(Guest $guest, string $message, bool $created)
+    {
+        $guest->loadMissing(['event', 'invitation']);
+
+        return response()->json([
+            'success' => true,
+            'created' => $created,
+            'message' => $message,
+            'data' => [
+                'created' => $created,
+                'guest' => [
+                    'name' => $guest->name,
+                    'category' => $guest->category,
+                    'wali_angkatan' => $guest->wali_angkatan,
+                    'santri_code' => $guest->santri_code,
+                    'unique_token' => $guest->unique_token,
+                ],
+                'event' => [
+                    'name' => $guest->event?->name,
+                    'event_date' => $guest->event?->event_date,
+                    'event_time' => $guest->event?->event_time,
+                    'location' => $guest->event?->location,
+                    'address' => $guest->event?->address,
+                ],
+                'invitation' => [
+                    'invitation_url' => $guest->invitation?->invitation_url,
+                    'qr_code_path' => $guest->invitation?->qr_code_path,
+                ],
+            ],
+        ], $created ? 201 : 200);
     }
 
     private function ensureGuestBelongsToEvent(Guest $guest, Event $event): void

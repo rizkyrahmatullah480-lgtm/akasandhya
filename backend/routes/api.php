@@ -26,6 +26,12 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/public/invitations/{token}', [PublicInvitationController::class, 'show']);
 Route::get('/public/invitations/{token}/qr', [PublicInvitationController::class, 'qr']);
 
+// Public alumni self-registration opened by the shared QR code.
+Route::get('/public/santri/registration', [SantriController::class, 'registrationInfo'])
+    ->middleware('throttle:30,1');
+Route::post('/public/santri/registration', [SantriController::class, 'registerAlumni'])
+    ->middleware('throttle:10,1');
+
 // WhatsApp Business Cloud API webhook (verification + delivery status)
 Route::get('/webhooks/whatsapp', [WebhookController::class, 'verify']);
 Route::post('/webhooks/whatsapp', [WebhookController::class, 'receive']);
