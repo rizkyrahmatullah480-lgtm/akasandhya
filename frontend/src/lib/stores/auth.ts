@@ -38,17 +38,38 @@ function createAuthStore() {
       parsedUser = null;
     }
 
-    update((state) => ({ ...state, token, user: parsedUser, loading: true }));
+    // Pulihkan sesi dari perangkat lebih dulu. Jangan menunggu jaringan hanya
+    // untuk menampilkan aplikasi, dan jangan menghapus sesi saat sinyal buruk.
+    update((state) => ({
+      ...state,
+      token,
+      user: parsedUser,
+      loading: !parsedUser,
+      initialized: !!parsedUser
+    }));
 
     try {
       const res = await api.getMe();
       const freshUser = res.data.user;
       localStorage.setItem('invitaku_user', JSON.stringify(freshUser));
       update((state) => ({ ...state, user: freshUser, loading: false, initialized: true }));
-    } catch {
-      localStorage.removeItem('invitaku_token');
-      localStorage.removeItem('invitaku_user');
-      update((state) => ({ ...state, user: null, token: null, loading: false, initialized: true }));
+    } catch (err: any) {
+      // Token hanya dihapus bila server benar-benar menolaknya (401/403).
+      // Gangguan jaringan, offline, atau server sedang down bukan alasan logout.
+      if (err?.status === 401 || err?.status === 403) {
+        localStorage.removeItem('invitaku_token');
+        localStorage.removeItem('invitaku_user');
+        update((state) => ({ ...state, user: null, token: null, loading: false, initialized: true }));
+        return;
+      }
+
+      update((state) => ({
+        ...state,
+        token,
+        user: parsedUser ?? state.user,
+        loading: false,
+        initialized: true
+      }));
     }
   }
 
