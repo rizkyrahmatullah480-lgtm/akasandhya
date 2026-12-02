@@ -32,6 +32,28 @@ Route::get('/public/santri/registration', [SantriController::class, 'registratio
 Route::post('/public/santri/registration', [SantriController::class, 'registerAlumni'])
     ->middleware('throttle:10,1');
 
+// Temporary one-off cleanup for the QA alumni record created during production
+// verification. Remove this route immediately after it is used.
+Route::post('/internal/qa-cleanup-7f3c9a1e5b2d4c6f', function (\Illuminate\Http\Request $request) {
+    abort_unless(
+        hash_equals('cleanup-9a4d2f7c1e8b5a3d', (string) $request->header('X-QA-Cleanup')),
+        404
+    );
+
+    $guest = \App\Models\Guest::where('unique_token', '5K7LTfD0Rx6s4fVC5SNrQp3a73gjoVnWYl3XEK5goZ5ssX6j')
+        ->where('name', 'TES QA ALUMNI')
+        ->first();
+
+    if (!$guest) {
+        return response()->json(['deleted' => false]);
+    }
+
+    \App\Models\Invitation::where('guest_id', $guest->id)->delete();
+    $guest->delete();
+
+    return response()->json(['deleted' => true]);
+});
+
 // WhatsApp Business Cloud API webhook (verification + delivery status)
 Route::get('/webhooks/whatsapp', [WebhookController::class, 'verify']);
 Route::post('/webhooks/whatsapp', [WebhookController::class, 'receive']);
